@@ -1031,6 +1031,9 @@ type reviewFlow struct {
 	// async is set when the merge was only requested, so nothing was
 	// deleted yet.
 	async bool
+	// kept is the open PR built on this one's branch, which is then not
+	// deleted; 0 when there is none.
+	kept int
 }
 
 // standalone is a verdict opened from cmd+k: esc closes the popup, as there
@@ -2562,14 +2565,39 @@ func (r *reviewFlow) merging() bool {
 	return false
 }
 
+// childOf is the number of an open PR whose base is the branch of the PR at
+// url, or 0. Deleting that branch races GitHub's retarget and can close it.
+func (v *View) childOf(url string) int {
+	p, ok := v.prByURL(url)
+	if !ok {
+		return 0
+	}
+	kids, _ := v.stackIndex()
+	for _, c := range kids[p.repo()+"\x00"+p.HeadRefName] {
+		if c.URL != url {
+			return c.Number
+		}
+	}
+	return 0
+}
+
 // mergeDetail is the method and branch fate, before or after the fact.
 func (v *View) mergeDetail(past bool) string {
 	detail := v.cfg.ResolvedMergeMethod()
 	if past && v.review != nil && v.review.method != "" {
 		detail = v.review.method
 	}
+	kept := 0
+	if v.review != nil {
+		kept = v.review.kept
+		if !past {
+			kept = v.childOf(v.review.url)
+		}
+	}
 	switch {
 	case !v.cfg.MergeDeleteBranch, past && v.review != nil && v.review.async:
+	case kept > 0:
+		detail += fmt.Sprintf(", branch kept (#%d builds on it)", kept)
 	case past:
 		detail += ", branch deleted"
 	default:
@@ -2769,6 +2797,8 @@ type mergeDoneMsg struct {
 func (v *View) submitMerge(auto bool) tea.Cmd {
 	r := v.review
 	r.submitting, r.action = true, "merge"
+	r.kept = v.childOf(r.url)
+	kept := r.kept > 0
 	if auto {
 		r.action = "auto"
 	}
@@ -2777,7 +2807,7 @@ func (v *View) submitMerge(auto bool) tea.Cmd {
 		if auto {
 			args = append(args, "--auto")
 		}
-		if v.cfg.MergeDeleteBranch {
+		if v.cfg.MergeDeleteBranch && !kept {
 			args = append(args, "--delete-branch")
 		}
 		return exec.Command("gh", args...).CombinedOutput()
