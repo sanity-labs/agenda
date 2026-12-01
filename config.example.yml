@@ -265,7 +265,7 @@ github:
   # merge, rebase). Off by default: the merge lands differently than you set.
   merge_method_fallback: false
   # Delete the head branch after a successful merge, for repos that do not
-  # do it themselves. Off by default.
+  # do it themselves, kept while another open PR builds on it. Off by default.
   merge_delete_branch: false
   # Render diffs in the right pane on 'd'. Off by default: 'd' pages the
   # diff through less, the original behavior. The comments pane ('c') and

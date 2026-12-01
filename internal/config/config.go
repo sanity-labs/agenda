@@ -393,7 +393,8 @@ type GitHubConfig struct {
 	// configured, and that cannot be undone.
 	MergeMethodFallback bool `yaml:"merge_method_fallback"`
 	// MergeDeleteBranch deletes the head branch after a successful merge,
-	// for repos that do not do it themselves. Off by default.
+	// for repos that do not do it themselves, kept while another open PR builds
+	// on it. Off by default.
 	MergeDeleteBranch bool `yaml:"merge_delete_branch"`
 }
 
