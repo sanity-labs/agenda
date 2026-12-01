@@ -445,3 +445,57 @@ esac
 		t.Errorf("popup claims more than was done:\n%s", got)
 	}
 }
+
+// Deleting the branch of a PR that another open PR is based on races
+// GitHub's retarget and can close the child, so the branch is kept.
+func TestMergeKeepsBranchWhileAnotherPRIsBasedOnIt(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		child    bool
+		wantFlag bool
+	}{{"child", true, false}, {"no child", false, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			log := filepath.Join(dir, "calls")
+			script := "#!/bin/sh\necho \"$@\" >> " + log + "\n"
+			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			p := mergeable(7)
+			p.HeadRefName, p.State = "feat-a", "OPEN"
+			p.Repository.DefaultBranchRef.Name = "main"
+			v := mergeView(t, p)
+			if c.child {
+				k := pr{Number: 8, URL: "u8", State: "OPEN", HeadRefName: "feat-b", BaseRefName: "feat-a"}
+				k.Repository.NameWithOwner = "o/r"
+				k.Repository.DefaultBranchRef.Name = "main"
+				v.Update(mineMsg{page: searchPage{prs: []pr{p, k}}})
+			}
+			v.cfg.MergeDeleteBranch = true
+			v.Update(tea.KeyPressMsg{Code: 'r'})
+			v.Update(tea.KeyPressMsg{Code: 'm'})
+			cmd := v.Update(tea.KeyPressMsg{Code: 'y'})
+			var done mergeDoneMsg
+			switch msg := cmd().(type) {
+			case tea.BatchMsg:
+				for _, f := range msg {
+					if m, ok := f().(mergeDoneMsg); ok {
+						done = m
+					}
+				}
+			case mergeDoneMsg:
+				done = msg
+			}
+			calls, _ := os.ReadFile(log)
+			if got := strings.Contains(string(calls), "--delete-branch"); got != c.wantFlag {
+				t.Errorf("--delete-branch passed = %v, want %v:\n%s", got, c.wantFlag, calls)
+			}
+			v.Update(done)
+			if got := v.Overlay(); strings.Contains(got, "branch kept") != c.child {
+				t.Errorf("popup branch note wrong (child=%v):\n%s", c.child, got)
+			}
+		})
+	}
+}
