@@ -264,10 +264,12 @@ github:
   # auto-merge so a PR lands once its checks pass. Off by default, because
   # merging is the one thing in that popup you cannot undo with another
   # keypress. It always asks before merging, and refuses outright for a
-  # draft, a conflict, or while GitHub is still checking mergeability.
+  # draft, a conflict, a branch behind its base ('u' updates it, 'U' by
+  # rebase), required reviews or checks, or while GitHub is still checking.
   merge: false
   # How 'm' merges: squash (default), merge, or rebase. A repo that forbids
-  # the method you pick says so when the merge runs.
+  # the method you pick says so when the merge runs, and offers the allowed
+  # ones to pick from (one key each).
   merge_method: squash
   # Retry a merge the repo forbids with the first method it allows (squash,
   # merge, rebase). Off by default: the merge lands differently than you set.
