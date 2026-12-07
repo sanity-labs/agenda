@@ -186,7 +186,7 @@ was opened over the list, not the configured state.
 
 The daemon is not a service with its own protocol: it is the root model
 and the views run headless (`tea.WithoutRenderer`), so there is one fetch
-path, one notifier and one cache format. What a screen would have shown
+path, one notify path and one cache format. What a screen would have shown
 leaves over the socket instead: a toast, a message-log line. The cache
 files are the data contract between the two processes; the socket only
 carries "this cache changed", control (`status`, `refresh`, `stop`) and
