@@ -1871,7 +1871,7 @@ func (v *View) Update(msg tea.Msg) tea.Cmd {
 			v.held = map[string]heldReview{}
 		}
 		if msg.state != "" {
-			v.held[msg.url] = heldReview{msg.state, time.Now().Add(reviewHold)}
+			v.held[msg.url] = heldReview{state: msg.state, until: time.Now().Add(reviewHold)}
 		}
 		v.applySort()
 		// Review submitted: you are done with this one, so the diff or
@@ -2378,6 +2378,9 @@ func (v *View) TakePreviewJump() (int, bool) {
 type heldReview struct {
 	state string
 	until time.Time
+	// hidden latches once a fetch has shown the PR approved, so a later
+	// stale one cannot bring the row back under hide_approved.
+	hidden bool
 }
 
 const reviewHold = 2 * time.Minute
@@ -3300,6 +3303,10 @@ func (v *View) applySort() {
 		for i := range v.reviewRaw {
 			if v.reviewRaw[i].URL == url {
 				v.reviewRaw[i].ViewerLatestReview.State = h.state
+				if h.state == "APPROVED" && v.reviewRaw[i].approvedAndOpen() && !h.hidden {
+					h.hidden = true
+					v.held[url] = h
+				}
 			}
 		}
 	}
@@ -3321,7 +3328,7 @@ func (v *View) applySort() {
 	if v.hideApproved {
 		kept := rev[:0]
 		for _, p := range rev {
-			if !p.approvedAndOpen() {
+			if !p.approvedAndOpen() && !v.held[p.URL].hidden {
 				kept = append(kept, p)
 			}
 		}
