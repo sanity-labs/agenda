@@ -236,6 +236,35 @@ type NotifyConfig struct {
 	// the PR or issue (default), "none" does nothing. macOS needs
 	// terminal-notifier for this; osascript notifications are not clickable.
 	Click string `yaml:"click"`
+	// PRs and Linear override Popup and Sound for one view; empty or
+	// "inherit" keeps the global value. The Reviews tab follows PRs.
+	PRs    NotifyOverride `yaml:"prs"`
+	Linear NotifyOverride `yaml:"linear"`
+}
+
+// NotifyOverride is one view's own popup and sound.
+type NotifyOverride struct {
+	Popup string `yaml:"popup"`
+	Sound Sound  `yaml:"sound"`
+}
+
+// For is the notification config a tab uses: the global one with that
+// tab's overrides applied.
+func (n NotifyConfig) For(view string) NotifyConfig {
+	var o NotifyOverride
+	switch view {
+	case "prs", "reviews":
+		o = n.PRs
+	case "linear":
+		o = n.Linear
+	}
+	if o.Popup != "" && o.Popup != "inherit" {
+		n.Popup = o.Popup
+	}
+	if o.Sound != "" && o.Sound != "inherit" {
+		n.Sound = o.Sound
+	}
+	return n
 }
 
 func (n NotifyConfig) Enabled() bool {

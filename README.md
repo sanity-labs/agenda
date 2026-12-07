@@ -110,6 +110,7 @@ own PRs only and `w` says so.
 | `hide_hidden` | leave rows hidden with `i` out of every list; off (default), they show dimmed and marked |
 | `unread`, `unread_sync` | blue dot on rows that arrived since you last looked (on); keep it in step with GitHub notifications |
 | `notifications.popup` | `terminal` toast, `desktop` notification or `herdr` toast (over the active Herdr pane, window or not) on new review requests and assignments; `click` opens a desktop one (macOS needs `terminal-notifier`); `sound` picks a bundled sound (`Glass`, `Submarine`…) or `off` |
+| `notifications.prs`, `notifications.linear` | a `popup` and `sound` for one view, overriding the global ones (`inherit` or unset keeps them); the Reviews tab follows `prs` |
 | `refresh.every` | auto-refresh interval, with per-view overrides |
 | `list_jump` | rows `pgup`/`pgdn` and `shift+↑↓` move (5) |
 | `mouse` | capture clicks and the wheel (on); off hands the mouse to the terminal so dragging selects and copies text, say from a CI log |
