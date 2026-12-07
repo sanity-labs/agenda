@@ -2438,6 +2438,10 @@ func (v *View) updateReview(msg tea.KeyMsg) tea.Cmd {
 			if what == "rebase" {
 				return v.submitRebase()
 			}
+			if what == "update-rebase" {
+				return v.submitGh("updated "+r.repo+"#"+strconv.Itoa(r.num)+" from its base",
+					"pr", "update-branch", strconv.Itoa(r.num), "-R", r.repo, "--rebase")
+			}
 			if what == "close" {
 				return v.submitGh("closed "+r.repo+"#"+strconv.Itoa(r.num),
 					"pr", "close", strconv.Itoa(r.num), "-R", r.repo, "--comment", r.body)
@@ -2468,11 +2472,12 @@ func (v *View) updateReview(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		case "u", "U":
 			if r.canUpdate {
-				args := []string{"pr", "update-branch", strconv.Itoa(r.num), "-R", r.repo}
 				if msg.String() == "U" {
-					args = append(args, "--rebase")
+					r.confirm = "update-rebase"
+					return nil
 				}
-				return v.submitGh("updated "+r.repo+"#"+strconv.Itoa(r.num)+" from its base", args...)
+				return v.submitGh("updated "+r.repo+"#"+strconv.Itoa(r.num)+" from its base",
+					"pr", "update-branch", strconv.Itoa(r.num), "-R", r.repo)
 			}
 			return nil
 		default:
@@ -2760,7 +2765,7 @@ func (v *View) Overlay() string {
 			what = "Approve it again?"
 		case "close":
 			what = "Close this PR with this comment?"
-		case "rebase":
+		case "rebase", "update-rebase":
 			what = "Rebase this PR and force-push its branch?"
 		}
 		b.WriteString(what + "\n")

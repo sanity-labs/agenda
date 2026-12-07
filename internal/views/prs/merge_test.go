@@ -606,6 +606,15 @@ func TestBehindBranchUpdatesFromThePopup(t *testing.T) {
 		v.Update(tea.KeyPressMsg{Code: 'r'})
 		v.Update(tea.KeyPressMsg{Code: 'm'})
 		cmd := v.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+		if flag {
+			if cmd != nil {
+				cmd()
+			}
+			if b, _ := os.ReadFile(calls + ".calls"); len(b) != 0 {
+				t.Fatalf("%q ran gh before confirming: %q", key, b)
+			}
+			cmd = v.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		}
 		if cmd == nil {
 			t.Fatalf("%q did nothing", key)
 		}

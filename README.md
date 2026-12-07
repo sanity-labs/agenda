@@ -114,7 +114,7 @@ own PRs only and `w` says so.
 | `list_jump` | rows `pgup`/`pgdn` and `shift+↑↓` move (5) |
 | `mouse` | capture clicks and the wheel (on); off hands the mouse to the terminal so dragging selects and copies text, say from a CI log |
 | `daemon` | keep a background agenda fetching and notifying with no window open; the TUI starts one and paints from its cache (see [Daemon](#daemon)) |
-| `github.merge` | `m`/`M` in the review popup merge or enable auto-merge, after confirming |
+| `github.merge` | `m`/`M` in the review popup merge or enable auto-merge, after confirming. The popup says why a PR can't merge (conflicts, behind, blocked); when it is behind, `u` updates the branch and `U` updates by rebase (asks first, force-pushes) |
 | `github.sort`, `linear.sort`, `sessions.sort` | the default sort of each view. PRs and Linear remember the last one you picked (Linear per source, `ctrl+p`) and open on that |
 | `theme.name` | `catppuccin-mocha`, `tokyonight`, `gruvbox`, `dracula`, `nord`, `rose-pine`, … |
 | `toggles: persist` | keep `d`/`c`/`t` and an expanded description across rows instead of per row, and keep a `ctrl+p` tree up after leaving it |
@@ -146,7 +146,7 @@ them elsewhere).
 | List | `j`/`k`, `g`/`G`, `ctrl+u`/`ctrl+d`, `pgup`/`pgdn` or `shift+↑↓` | move, top/bottom, half page, jump `list_jump` rows |
 | PRs | `enter`, `y`, `s`/`S` | open, copy URL, cycle sort / reverse |
 | PRs | `d`, `c`, `t`, `e` | diff (file list), comments, CI jobs, expand description |
-| PRs | `r` | review popup: approve, comment, request changes, view diff; `m`/`M` merge with `github.merge` |
+| PRs | `r` | review popup: approve, comment, request changes, view diff; `m`/`M` merge with `github.merge`; `u`/`U` update a behind branch (`U` rebases, asks first) |
 | PRs | `R`, `X`, `C`, `]`/`[` | reply to thread, resolve thread, new comment, next/previous thread |
 | PRs | `w`, `D`, `F` | toggle the review section; hide drafts; edit the section's GitHub search |
 | File list | `↑`/`↓`, `+`/`→`, `-`/`←`, `space` | next file when on screen (else scroll a line), expand, collapse, mark reviewed and advance; jump keys scroll |
