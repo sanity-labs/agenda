@@ -93,7 +93,10 @@ func main() {
 	st := store.New()
 
 	// nil when notifications are off; views treat that as disabled.
-	notifier := notify.New(cfg.Notify.Popup, cfg.Notify.SoundName(), cfg.Notify.ClickAction())
+	notifierFor := func(view string) notify.Notifier {
+		n := cfg.Notify.For(view)
+		return notify.New(n.Popup, n.SoundName(), n.ClickAction())
+	}
 
 	// Build the configured views in tab order (disabled views drop out).
 	enabled := cfg.EnabledViews()
@@ -101,17 +104,17 @@ func main() {
 	for _, name := range enabled {
 		switch name {
 		case "prs":
-			pv := prs.New(cfg.GitHub, cfg.Keys, prsNotifier(enabled, notifier), st)
+			pv := prs.New(cfg.GitHub, cfg.Keys, prsNotifier(enabled, notifierFor("prs")), st)
 			if hasReviewsTab(enabled) {
 				pv.DelegateReviews()
 			}
 			views = append(views, pv)
 		case "reviews":
-			views = append(views, prs.NewReviews(cfg.GitHub, cfg.Keys, notifier, st))
+			views = append(views, prs.NewReviews(cfg.GitHub, cfg.Keys, notifierFor("reviews"), st))
 		case "sessions":
 			views = append(views, sessions.New(cfg.Sessions, cfg.Keys, st))
 		case "linear":
-			views = append(views, linear.New(cfg.Linear, cfg.Keys, notifier, st))
+			views = append(views, linear.New(cfg.Linear, cfg.Keys, notifierFor("linear"), st))
 		}
 	}
 

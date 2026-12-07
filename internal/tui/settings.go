@@ -296,6 +296,10 @@ func settingsTable() []setting {
 			},
 			set: func(c *config.Config, v string) { c.Notify.Sound = config.Sound(v) },
 		},
+		notifyPopupRow("prs popup", "notifications.prs.popup", func(c *config.Config) *config.NotifyOverride { return &c.Notify.PRs }),
+		notifySoundRow("prs sound", "notifications.prs.sound", func(c *config.Config) *config.NotifyOverride { return &c.Notify.PRs }),
+		notifyPopupRow("linear popup", "notifications.linear.popup", func(c *config.Config) *config.NotifyOverride { return &c.Notify.Linear }),
+		notifySoundRow("linear sound", "notifications.linear.sound", func(c *config.Config) *config.NotifyOverride { return &c.Notify.Linear }),
 		{
 			label: "send test notification", path: "action:test_notification", kind: kindAction,
 			get: func(config.Config) string { return "" },
@@ -1007,4 +1011,34 @@ func (o *configOverlay) View(cfg config.Config) string {
 		Padding(0, 2).
 		Width(overlayWidth).
 		Render(b.String())
+}
+
+// notifyPopupRow and notifySoundRow edit one view's override; "inherit"
+// leaves the global value in force.
+func notifyPopupRow(label, path string, o func(*config.Config) *config.NotifyOverride) setting {
+	return setting{
+		label: label, path: path, kind: kindEnum, note: noteReload,
+		options: func() []string { return []string{"inherit", "off", "terminal", "desktop", "herdr"} },
+		get: func(c config.Config) string {
+			if p := o(&c).Popup; p != "" {
+				return p
+			}
+			return "inherit"
+		},
+		set: func(c *config.Config, v string) { o(c).Popup = v },
+	}
+}
+
+func notifySoundRow(label, path string, o func(*config.Config) *config.NotifyOverride) setting {
+	return setting{
+		label: label, path: path, kind: kindEnum, note: noteReload,
+		options: func() []string { return append([]string{"inherit", "off"}, notify.Sounds()...) },
+		get: func(c config.Config) string {
+			if s := o(&c).Sound; s != "" {
+				return string(s)
+			}
+			return "inherit"
+		},
+		set: func(c *config.Config, v string) { o(c).Sound = config.Sound(v) },
+	}
 }

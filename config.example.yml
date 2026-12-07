@@ -127,6 +127,14 @@ notifications:
   # Linux: a freedesktop event id such as message or bell), or a file path.
   # Ping by default; the settings row auditions each as you pick it.
   # sound: Ping
+  # Per-view overrides of popup and sound; unset or "inherit" keeps the
+  # values above. The Reviews tab follows prs.
+  # prs:
+  #   popup: desktop
+  #   sound: Hero
+  # linear:
+  #   popup: terminal
+  #   sound: off
 
 # Keybind overrides: scope -> action -> key(s). A binding may be a single key
 # or a list; an empty list disables the action. Defaults shown commented.

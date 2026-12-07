@@ -350,3 +350,28 @@ func TestSetTracesTheWrite(t *testing.T) {
 		t.Errorf("trace line = %q", line)
 	}
 }
+
+func TestNotifyPerViewOverrides(t *testing.T) {
+	writeConfig(t, "notifications:\n  popup: desktop\n  sound: Hero\n  linear:\n    popup: terminal\n    sound: Glass\n  prs:\n    sound: inherit\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Unknown) != 0 {
+		t.Errorf("per-view keys reported unknown: %v", cfg.Unknown)
+	}
+	l := cfg.Notify.For("linear")
+	if l.Popup != "terminal" || l.SoundName() != "Glass" {
+		t.Errorf("linear = %q/%q, want terminal/Glass", l.Popup, l.SoundName())
+	}
+	for _, view := range []string{"prs", "reviews", "sessions"} {
+		p := cfg.Notify.For(view)
+		if p.Popup != "desktop" || p.SoundName() != "Hero" {
+			t.Errorf("%s = %q/%q, want the global desktop/Hero", view, p.Popup, p.SoundName())
+		}
+	}
+	cfg.Notify.PRs.Popup = "off"
+	if cfg.Notify.For("reviews").Enabled() {
+		t.Error("the reviews tab follows the prs override")
+	}
+}

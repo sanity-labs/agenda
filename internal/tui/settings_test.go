@@ -335,3 +335,17 @@ func TestOverlayTextEditTakesNonDurations(t *testing.T) {
 		}
 	}
 }
+
+func TestPerViewNotifyRows(t *testing.T) {
+	for _, path := range []string{"notifications.prs.popup", "notifications.prs.sound", "notifications.linear.popup", "notifications.linear.sound"} {
+		found := false
+		for _, r := range settingsTable() {
+			if r.path == path {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no ctrl+s row for %s", path)
+		}
+	}
+}
