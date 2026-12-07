@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sanity-labs/agenda/internal/config"
@@ -497,5 +499,123 @@ func TestMergeKeepsBranchWhileAnotherPRIsBasedOnIt(t *testing.T) {
 				t.Errorf("popup branch note wrong (child=%v):\n%s", c.child, got)
 			}
 		})
+	}
+}
+
+func fakeGhScript(t *testing.T, script string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return filepath.Join(dir, "gh")
+}
+
+func runMerge(t *testing.T, v *View, cmd tea.Cmd) mergeDoneMsg {
+	t.Helper()
+	var done mergeDoneMsg
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, f := range msg {
+			if m, ok := f().(mergeDoneMsg); ok {
+				done = m
+			}
+		}
+	case mergeDoneMsg:
+		done = msg
+	}
+	v.Update(done)
+	return done
+}
+
+// A forbidden method with merge_method_fallback off still offers the
+// allowed ones, one key each, instead of dead-ending.
+func TestRejectedMethodOffersTheAllowedOnes(t *testing.T) {
+	calls := fakeGhScript(t, `echo "$@" >> $0.calls
+case "$1" in
+pr) case "$*" in *--squash*) echo "GraphQL: Squash merges are not allowed on this repository. (mergePullRequest)" >&2; exit 1 ;; esac ;;
+repo) echo '{"squashMergeAllowed":false,"mergeCommitAllowed":true,"rebaseMergeAllowed":true}' ;;
+esac
+`)
+	calls += ".calls"
+	v := mergeView(t, mergeable(7))
+	v.Update(tea.KeyPressMsg{Code: 'r'})
+	v.Update(tea.KeyPressMsg{Code: 'm'})
+	runMerge(t, v, v.Update(tea.KeyPressMsg{Code: 'y'}))
+	got := ansi.Strip(v.Overlay())
+	for _, want := range []string{"Squash merges are not allowed", "m merge", "r rebase"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("failure popup is missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "s squash") {
+		t.Errorf("offered the forbidden method:\n%s", got)
+	}
+	done := runMerge(t, v, v.Update(tea.KeyPressMsg{Code: 'r'}))
+	if done.err != nil || done.method != "rebase" {
+		t.Fatalf("done = %+v, want a rebase merge", done)
+	}
+	b, _ := os.ReadFile(calls)
+	if !strings.Contains(string(b), "pr merge 7 -R o/r --rebase") {
+		t.Errorf("gh calls:\n%s", b)
+	}
+	if v.review.fail != "" || !strings.Contains(v.Overlay(), "✓ merged") {
+		t.Errorf("popup after the pick:\n%s", v.Overlay())
+	}
+}
+
+// Each state GitHub reports names its own reason, and only a genuinely
+// pending check gets the retry text.
+func TestMergeSaysWhyItCannotLand(t *testing.T) {
+	cases := []struct {
+		name, mergeable, state string
+		want, notWant          string
+		update                 bool
+	}{
+		{"conflicts", "UNKNOWN", "DIRTY", "conflicts", "try again", false},
+		{"behind", "UNKNOWN", "BEHIND", "behind main", "try again", true},
+		{"behind but mergeable", "MERGEABLE", "BEHIND", "behind main", "", true},
+		{"blocked", "UNKNOWN", "BLOCKED", "required reviews or checks", "try again", false},
+		{"computing", "UNKNOWN", "UNKNOWN", "try again shortly", "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := mergeable(7)
+			p.Mergeable, p.MergeStateStatus, p.BaseRefName = c.mergeable, c.state, "main"
+			v := mergeView(t, p)
+			v.Update(tea.KeyPressMsg{Code: 'r'})
+			v.Update(tea.KeyPressMsg{Code: 'm'})
+			got := ansi.Strip(v.Overlay())
+			if !strings.Contains(got, c.want) || (c.notWant != "" && strings.Contains(got, c.notWant)) {
+				t.Errorf("want %q, not %q:\n%s", c.want, c.notWant, got)
+			}
+			if v.review.canUpdate != c.update || strings.Contains(got, "update branch") != c.update {
+				t.Errorf("update offered = %v, want %v:\n%s", v.review.canUpdate, c.update, got)
+			}
+		})
+	}
+}
+
+func TestBehindBranchUpdatesFromThePopup(t *testing.T) {
+	for key, flag := range map[rune]bool{'u': false, 'U': true} {
+		calls := fakeGhScript(t, "echo \"$@\" >> $0.calls\n")
+		p := mergeable(7)
+		p.MergeStateStatus, p.BaseRefName = "BEHIND", "main"
+		v := mergeView(t, p)
+		v.Update(tea.KeyPressMsg{Code: 'r'})
+		v.Update(tea.KeyPressMsg{Code: 'm'})
+		cmd := v.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+		if cmd == nil {
+			t.Fatalf("%q did nothing", key)
+		}
+		cmd()
+		b, _ := os.ReadFile(calls + ".calls")
+		if got := strings.Contains(string(b), "pr update-branch 7 -R o/r --rebase"); got != flag {
+			t.Errorf("%q: gh calls %q, rebase flag = %v", key, b, flag)
+		}
+		if !strings.Contains(string(b), "pr update-branch 7 -R o/r") {
+			t.Errorf("%q: gh calls %q", key, b)
+		}
 	}
 }

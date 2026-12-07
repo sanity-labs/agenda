@@ -60,6 +60,10 @@ type pr struct {
 	Additions   int       `json:"additions"`
 	Deletions   int       `json:"deletions"`
 	Mergeable   string    `json:"mergeable"`
+	// MergeStateStatus is GitHub's verdict on landing it now: CLEAN, BEHIND,
+	// DIRTY (conflicts), BLOCKED (branch protection), UNSTABLE, HAS_HOOKS,
+	// DRAFT or UNKNOWN. Mergeable alone cannot tell behind from blocked.
+	MergeStateStatus string `json:"mergeStateStatus"`
 	// ViewerCanUpdateBranch is GitHub's own "behind its base and you can
 	// push to it", which offers the rebase command.
 	ViewerCanUpdateBranch bool   `json:"viewerCanUpdateBranch"`
@@ -1025,6 +1029,12 @@ type reviewFlow struct {
 	// conflict, changes requested), so the popup says so rather than
 	// failing after the fact.
 	blocked string
+	// canUpdate offers 'u' (and 'U' to rebase) on a blocked merge when the
+	// branch is behind its base.
+	canUpdate bool
+	// alts are the methods the repo allows when it rejected the one tried,
+	// offered as a key each on the failure.
+	alts []string
 	// method is the merge method that landed, which differs from config
 	// when the repo forbade it.
 	method string
@@ -1376,7 +1386,7 @@ const graphqlQuery = `query($q: String!, $n: Int!, $after: String) {
 const prFragment = `
 fragment prFields on PullRequest {
   number title url state isDraft updatedAt headRefName baseRefName
-  additions deletions mergeable reviewDecision body
+  additions deletions mergeable mergeStateStatus reviewDecision body
   viewerCanUpdateBranch isCrossRepository viewerDidAuthor
   viewerLatestReview { state }
   latestOpinionatedReviews(first: 10) { nodes { state author { login } } }
@@ -1837,7 +1847,7 @@ func (v *View) Update(msg tea.Msg) tea.Cmd {
 		}
 		if msg.err != nil {
 			if r != nil {
-				r.fail = "merge failed: " + msg.err.Error()
+				r.fail, r.alts = "merge failed: "+msg.err.Error(), msg.alts
 			}
 			v.flash = ui.Red.Render("merge failed: " + msg.err.Error())
 			return statusCmd(ui.SeverityError, msg.err)
@@ -2400,6 +2410,14 @@ type reviewDoneMsg struct {
 // submit.
 func (v *View) updateReview(msg tea.KeyMsg) tea.Cmd {
 	r := v.review
+	if r.fail != "" && !r.submitting {
+		for _, m := range r.alts {
+			if msg.String() == m[:1] {
+				r.fail, r.alts = "", nil
+				return v.submitMerge(r.action == "auto", m)
+			}
+		}
+	}
 	if r.done != "" || r.fail != "" {
 		v.review = nil // any key dismisses the outcome
 		return nil
@@ -2424,7 +2442,7 @@ func (v *View) updateReview(msg tea.KeyMsg) tea.Cmd {
 				return v.submitGh("closed "+r.repo+"#"+strconv.Itoa(r.num),
 					"pr", "close", strconv.Itoa(r.num), "-R", r.repo, "--comment", r.body)
 			}
-			return v.submitMerge(what == "auto")
+			return v.submitMerge(what == "auto", "")
 		default:
 			if r.verdict == "rebase" {
 				v.review = nil // nothing behind the confirmation to return to
@@ -2447,6 +2465,15 @@ func (v *View) updateReview(msg tea.KeyMsg) tea.Cmd {
 			return v.activateReviewOption(opts[r.sel].label)
 		case "esc", "q", "ctrl+c":
 			v.review = nil
+			return nil
+		case "u", "U":
+			if r.canUpdate {
+				args := []string{"pr", "update-branch", strconv.Itoa(r.num), "-R", r.repo}
+				if msg.String() == "U" {
+					args = append(args, "--rebase")
+				}
+				return v.submitGh("updated "+r.repo+"#"+strconv.Itoa(r.num)+" from its base", args...)
+			}
 			return nil
 		default:
 			for _, opt := range opts {
@@ -2626,12 +2653,20 @@ func (v *View) askMerge(kind string) {
 		r.blocked = "this PR is no longer loaded; refresh and try again"
 		return
 	}
+	r.canUpdate = false
 	switch {
 	case p.IsDraft:
 		r.blocked = "it is a draft: mark it ready first"
 		return
-	case p.Mergeable == "CONFLICTING":
-		r.blocked = "it has conflicts to resolve first"
+	case p.Mergeable == "CONFLICTING" || p.MergeStateStatus == "DIRTY":
+		r.blocked = "it has conflicts with " + p.BaseRefName + " to resolve locally first"
+		return
+	case kind == "merge" && p.MergeStateStatus == "BEHIND":
+		r.blocked = "it is behind " + p.BaseRefName + " and needs updating"
+		r.canUpdate = true
+		return
+	case kind == "merge" && p.MergeStateStatus == "BLOCKED" && p.Mergeable == "UNKNOWN":
+		r.blocked = "branch protection blocks it: required reviews or checks are not satisfied"
 		return
 	case kind == "merge" && p.Mergeable == "UNKNOWN":
 		r.blocked = "GitHub has not finished checking mergeability; try again shortly"
@@ -2690,7 +2725,16 @@ func (v *View) Overlay() string {
 		b.WriteString("\n" + ui.Dim.Render("any key to close"))
 	case r.fail != "":
 		b.WriteString(ui.Red.Render("✗ "+r.fail) + "\n\n")
-		b.WriteString(ui.Dim.Render("any key to close"))
+		closeHint := "any key to close"
+		if len(r.alts) > 0 {
+			b.WriteString("Merge it with:")
+			for _, m := range r.alts {
+				b.WriteString("  " + ui.Bold.Render(m[:1]) + " " + m)
+			}
+			b.WriteString("\n\n")
+			closeHint = "any other key to close"
+		}
+		b.WriteString(ui.Dim.Render(closeHint))
 	case r.submitting:
 		verb := "submitting review…"
 		switch r.action {
@@ -2737,7 +2781,12 @@ func (v *View) Overlay() string {
 	case r.verdict == "":
 		if r.blocked != "" {
 			b.WriteString(ui.Yellow.Render("! Cannot merge: ") +
-				r.blocked + "\n\n")
+				r.blocked + "\n")
+			if r.canUpdate {
+				b.WriteString(ui.Bold.Render("u") + ui.Faint.Render(" update branch  ") +
+					ui.Bold.Render("U") + ui.Faint.Render(" update by rebase") + "\n")
+			}
+			b.WriteString("\n")
 		}
 		for i, opt := range v.options() {
 			cursor := "  "
@@ -2788,13 +2837,15 @@ type mergeDoneMsg struct {
 	auto   bool
 	method string
 	async  bool
+	alts   []string
 	err    error
 }
 
-// submitMerge shells out to gh pr merge with the configured method. With
-// merge_method_fallback on, a method the repo forbids is retried with the
-// first one it allows.
-func (v *View) submitMerge(auto bool) tea.Cmd {
+// submitMerge shells out to gh pr merge with the configured method, or the
+// one picked after a rejection. With merge_method_fallback on, a method the
+// repo forbids is retried with the first one it allows; with it off, the
+// failure offers the allowed ones.
+func (v *View) submitMerge(auto bool, picked string) tea.Cmd {
 	r := v.review
 	r.submitting, r.action = true, "merge"
 	r.kept = v.childOf(r.url)
@@ -2817,20 +2868,33 @@ func (v *View) submitMerge(auto bool) tea.Cmd {
 		what = fmt.Sprintf("auto-merge enabled on %s#%d", r.repo, r.num)
 	}
 	url, repo, method := r.url, r.repo, v.cfg.ResolvedMergeMethod()
+	if picked != "" {
+		method = picked
+	}
 	fallback := v.cfg.MergeMethodFallback
 	return func() tea.Msg {
 		out, err := merge(method)
-		if err != nil && fallback {
-			if alt := fallbackMethod(method, allowedMethods(repo)); alt != "" {
-				method = alt
-				out, err = merge(method)
+		var alts []string
+		if err != nil && picked == "" {
+			allowed := allowedMethods(repo)
+			if alt := fallbackMethod(method, allowed); alt != "" {
+				if fallback {
+					method = alt
+					out, err = merge(method)
+				} else {
+					for _, m := range []string{"squash", "merge", "rebase"} {
+						if allowed[m] {
+							alts = append(alts, m)
+						}
+					}
+				}
 			}
 		}
 		if err != nil && !auto && strings.Contains(string(out), "asynchronous merge") {
 			return mergeStack(v, repo, url, r.num, method)
 		}
 		if err != nil {
-			return mergeDoneMsg{from: v, err: ghErr(err, out), auto: auto}
+			return mergeDoneMsg{from: v, err: ghErr(err, out), auto: auto, alts: alts}
 		}
 		return mergeDoneMsg{from: v, what: what, url: url, auto: auto, method: method}
 	}
