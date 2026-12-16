@@ -2902,6 +2902,10 @@ func (v *View) submitMerge(auto bool, picked string) tea.Cmd {
 			return mergeStack(v, repo, url, r.num, method)
 		}
 		if err != nil {
+			if lo := strings.ToLower(string(out)); strings.Contains(lo, "conversation") && strings.Contains(lo, "resolved") {
+				err = errors.New("it has unresolved review comments to resolve first")
+				return mergeDoneMsg{from: v, err: err, auto: auto, alts: alts}
+			}
 			return mergeDoneMsg{from: v, err: ghErr(err, out), auto: auto, alts: alts}
 		}
 		return mergeDoneMsg{from: v, what: what, url: url, auto: auto, method: method}
