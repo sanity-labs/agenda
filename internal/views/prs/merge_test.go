@@ -628,3 +628,17 @@ func TestBehindBranchUpdatesFromThePopup(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeSaysUnresolvedReviewComments(t *testing.T) {
+	fakeGhScript(t, `case "$1" in
+pr) echo "GraphQL: A conversation must be resolved before this pull request can be merged. (mergePullRequest)" >&2; exit 1 ;;
+esac
+`)
+	v := mergeView(t, mergeable(7))
+	v.Update(tea.KeyPressMsg{Code: 'r'})
+	v.Update(tea.KeyPressMsg{Code: 'm'})
+	runMerge(t, v, v.Update(tea.KeyPressMsg{Code: 'y'}))
+	if got := ansi.Strip(v.Overlay()); !strings.Contains(got, "unresolved review comments") {
+		t.Errorf("failure popup:\n%s", got)
+	}
+}
