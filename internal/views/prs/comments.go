@@ -122,9 +122,9 @@ func (v *View) threadsFor(p pr) []prThread {
 	return st.data.ReviewThreads.Nodes
 }
 
-// prByURL finds a loaded PR (own or review section) by its URL.
+// prByURL finds a loaded PR (own, review or jumped-to) by its URL.
 func (v *View) prByURL(url string) (pr, bool) {
-	for _, list := range [][]pr{v.raw, v.reviewRaw} {
+	for _, list := range [][]pr{v.raw, v.reviewRaw, v.opened} {
 		for _, p := range list {
 			if p.URL == url {
 				return p, true

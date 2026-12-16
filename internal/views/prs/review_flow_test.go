@@ -126,3 +126,15 @@ func TestReviewPopupOverlayRenders(t *testing.T) {
 		t.Error("no flow: overlay should be empty")
 	}
 }
+
+func TestAskMergeFindsJumpedToPR(t *testing.T) {
+	v := &View{}
+	p := mkPR("u1", "theirs", 0)
+	p.Mergeable, p.MergeStateStatus = "MERGEABLE", "CLEAN"
+	v.opened = []pr{p}
+	v.review = &reviewFlow{url: "u1"}
+	v.askMerge("merge")
+	if r := v.review; r.blocked != "" || r.confirm != "merge" {
+		t.Fatalf("blocked = %q, confirm = %q, want merge confirm", r.blocked, r.confirm)
+	}
+}
